@@ -1,136 +1,157 @@
-<h1>Web Serial Monitor</h1>
+# Web Serial Monitor
 
-![SerialMonitor!](/assets/images/SerialMonitor.png)
+![Web Serial Monitor](assets/images/SerialMonitor.png)
 
-A lightweight, modern, and powerful web-based serial monitor designed for remote debugging and team collaboration.
+A lightweight web-based serial monitor for remote hardware debugging and team collaboration.
 
-[Read this document in Chinese](README.CN.md)
+[中文文档](README.CN.md)
 
-The Core Problem It Solves
-Have you ever encountered these scenarios?
+## Overview
 
-Test equipment is located in a dedicated server room or lab that is inconvenient to access frequently.
+Run the server on a computer connected to your serial device, then access it through a browser. The browser communicates with Flask-SocketIO; the server bridges messages to the physical serial port using `pyserial-asyncio`. Browser clients do not need local serial drivers or the Web Serial API.
 
-Hardware engineers are operating on-site, while software engineers need to view debug logs remotely from the office.
+Multiple clients can share one port, provided they use the same baud rate, data bits, parity, and stop bits. The first client opens the physical port; the last client disconnecting causes it to close.
 
-Team members are in different locations but need to observe the real-time output of the same serial device simultaneously.
+## Features
 
-You don't want to configure a complex set of serial drivers and debugging tools on every team member's computer.
+- Real-time serial receive and send, with multiple clients sharing the same device.
+- Refreshable port list, preset or custom baud rates, 5–8 data bits, None/Even/Odd parity, and 1/1.5/2 stop bits in the browser.
+- UTF-8 text or raw HEX display; text sending with selectable CRLF/LF/CR/no line ending, or HEX sending such as `FF 01 AB CD` without an appended line ending.
+- Timed sending with an interval of at least 100 ms.
+- Optional timestamps, RX/TX indicators, color-coded logs, log clearing, and download of the currently displayed log.
+- A 5,000-line display limit to bound browser log growth.
+- Text-device and HipNuc HI91 IMU simulators, plus a headless Python Socket.IO client.
 
-Web Serial Monitor is built to solve these pain points. It uses a server-client (C/S) architecture. You only need to run this application on a server that has physical access to the serial devices. Then, anyone on your team can securely access and operate these serial ports in real-time from anywhere, using just a web browser. This dramatically improves the efficiency of remote work and team collaboration.
+Text receive mode normalizes CRLF and CR to LF, removes ANSI CSI escape sequences, and displays complete lines. An unfinished line is buffered until a newline arrives or the serial connection closes. Use HEX display for binary data or data without line endings; HEX entries represent received byte chunks, not protocol frame boundaries.
 
-✨ Features
-Remote Real-time Access: Monitor and control physical serial ports on a remote server in real-time through a web browser.
+## Tech stack
 
-Modern Single-Page Application (SPA): All operations are performed on a single interface without page reloads, providing a smooth user experience.
+| Component | Implementation |
+| --- | --- |
+| Backend | Python, Flask, Flask-SocketIO, pyserial, pyserial-asyncio |
+| Frontend | Jinja2, HTML, CSS, vanilla JavaScript |
+| Real-time communication | Socket.IO on the `/serial` namespace |
+| Concurrency | Flask-SocketIO threading mode, with an asyncio event loop in each serial background thread |
+| Tests | pytest, pytest-asyncio |
 
-Multi-Client Support: Multiple users can connect to and monitor the output of the same serial port simultaneously.
+The application does not use eventlet/gevent monkey-patching. The browser currently loads Socket.IO 4.7.5 from a CDN, so it needs access to that CDN.
 
-Dynamic Port and Baud Rate Selection: Freely select from available serial ports and common baud rates before connecting.
+## Installation and startup
 
-Live Port List Refresh: Discover newly plugged-in serial devices dynamically without restarting the server or refreshing the page.
+Install Python 3 with `pip`, and ensure the server can access the target serial port.
 
-Bi-directional Communication: Supports sending data from the web interface to the serial port and displaying data received from the port in real-time.
-
-Rich UI Feedback:
-
-Clear connection status display.
-
-RX/TX indicator LEDs for intuitive feedback on data activity.
-
-Optional timestamps for easy log tracing and analysis.
-
-Color-coded display for sent (TX) and received (RX) data.
-
-One-click log clearing.
-
-Modular Code Structure: The project codebase is carefully refactored for clarity, maintainability, and ease of extension.
-
-Companion Testing Tools:
-
-Includes a virtual_device.py script to simulate a serial device, facilitating full testing without physical hardware.
-
-Includes a python_client.py script to demonstrate programmatic interaction with the service, useful for automation and integration.
-
-🛠️ Tech Stack
-Backend: Python, Flask, Flask-SocketIO, pyserial-asyncio, eventlet
-
-Frontend: HTML5, CSS3 (Flexbox), Vanilla JavaScript
-
-Real-time Communication: WebSocket (via Socket.IO)
-
-🚀 Installation and Usage
-1. Clone or Download the Project
-
-git clone [Your Project Repository URL]
+```sh
+git clone https://github.com/fyx2490451297/WebSerialMonitor.git
 cd WebSerialMonitor
+```
 
-2. Create and Activate a Python Virtual Environment (Recommended)
+Create and activate a virtual environment:
 
-# Windows
-python -m venv venv
-venv\Scripts\activate
+**Windows PowerShell**
 
-# macOS / Linux
-python3 -m venv venv
-source venv/bin/activate
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
 
-3. Install All Dependencies
+**Linux/macOS**
 
-All project dependencies are listed in the requirements.txt file.
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+```
 
-pip install -r requirements.txt
+Install dependencies and start the server from the repository root:
 
-4. Run the Main Application
+```sh
+python -m pip install -r requirements.txt
+python run.py
+```
 
-Make sure your terminal is in the project's root directory.
+Open `http://localhost:50002` on the server, or `http://<server-address>:50002` from another computer. The default listener is `0.0.0.0:50002`; edit `HOST` and `PORT` in `config.py` to change it. Allow the chosen TCP port through the server firewall only for intended clients.
 
-python app.py
+`SECRET_KEY` can be supplied as an environment variable; otherwise the application generates a random key at startup. This key does not provide user authentication.
 
-After the service starts, you will see output similar to the following, indicating the server is running on http://0.0.0.0:50002.
+## Browser usage
 
-INFO:werkzeug: * Running on http://0.0.0.0:50002
-(Press CTRL+C to quit)
+1. Select a serial port and its communication settings. Use **Refresh** to discover newly connected devices.
+2. Click **Open Port**. Connection settings are locked while connected. Other clients must select matching settings to join the same port.
+3. View received text or enable **HEX Display** for raw bytes. Switching modes affects future entries, not existing logs.
+4. Enter a message and press Enter or click **Send**. Choose a text line ending, or enable **HEX** in the send controls for binary payloads.
+5. To repeat a message, set an interval in milliseconds and enable **Timed Send**. Disable it to stop; disconnection also stops the timer.
+6. Use **Save Log** while connected to download the visible log, or **Clear Log** to clear it. Click **Close Port** to disconnect.
 
-5. Access the Web Interface
+The log is not a persistent server-side capture: old entries beyond the display limit are discarded. TX entries show this browser's send requests, not a device acknowledgement or a shared TX history.
 
-Open your web browser (Chrome or Firefox recommended) and navigate to http://localhost:50002.
+## Testing without a physical device
 
-📖 How to Use
-Web Interface
-Select Parameters: In the left sidebar, choose the desired Serial Port and Baud Rate from the dropdown menus.
+The simulator scripts do not create virtual ports. First create a connected virtual serial port pair:
 
-Refresh Ports: If you plug in a new serial device after the page has loaded, click the "Refresh" button to update the port list.
+- **Windows:** use a tool such as com0com to create, for example, `COM16` and `COM17`.
+- **Linux/macOS:** with `socat` installed, run the command below and note the two printed PTY paths. Keep the process running.
 
-Connect: Click the blue "Open Port" button. Upon successful connection, the button will turn into a red "Close Port" button, the settings in the sidebar will be locked, and the sending controls in the main area will be activated.
+```sh
+socat -d -d pty,raw,echo=0 pty,raw,echo=0
+```
 
-Send and Receive Data:
+On Windows, start a simulator on one endpoint:
 
-Data received from the serial port will be displayed in the log area in real-time.
+```powershell
+# Periodic text sensor data and received-command logging
+python tools\virtual_device.py COM16 --baudrate 115200
 
-Enter the data you want to send in the input field at the bottom and press Enter or click the "Send" button.
+# Alternatively: binary HipNuc HI91 frames at 100 Hz
+python tools\imu_virtual_device.py COM16 --baudrate 115200 --rate 100
+```
 
-Disconnect: Click the red "Close Port" button to safely disconnect. All controls will reset to their initial state.
+Connect the browser to the other endpoint (`COM17`) at 115200 baud and 8N1. For the IMU simulator, enable **HEX Display**. Run only one simulator on a given endpoint. On Linux/macOS, use the corresponding `tools/` script path and replace the COM names with the PTY paths.
 
-Using the Testing Tools (Optional)
-If you don't have a physical serial device on hand, you can use the provided scripts for testing.
+### Headless client
 
-Create a Virtual Serial Port Pair:
+The Python client connects to the server, not directly to a local serial device. Its port argument names a port on the server:
 
-Windows: Install and use a tool like com0com to create a virtual COM port pair (e.g., COM16 and COM17).
+```powershell
+python tools\client.py COM17 --baudrate 115200
+python tools\client.py COM17 --server http://192.168.1.10:50002 --hex
+```
 
-Linux/macOS: Use socat. Run socat -d -d pty,raw,echo=0 pty,raw,echo=0 in a terminal. It will output two available pseudo-terminal paths (e.g., /dev/pts/3 and /dev/pts/4).
+Additional serial options are `--bytesize`, `--parity` (`N/E/O/M/S`), and `--stopbits` (`1/1.5/2`). They must match any existing connection to that port. The supplied client listens and logs received data; it is not an interactive sender.
 
-Run the Virtual Device:
-Open a second terminal, run virtual_device.py, and point it to one of the virtual ports.
+## Linux systemd deployment
 
-# Example using COM16
-python virtual_device.py COM16 --baudrate 115200
+`webserialmonitor.service` is a template with machine-specific paths and an account name. Before installation, edit `User`, `Group`, `WorkingDirectory`, and `ExecStart` to match your deployment and virtual environment. Ensure that account has serial-device access (often via the `dialout` group on Linux).
 
-This script will simulate a device that periodically sends data.
+After editing the template and installing dependencies in that virtual environment:
 
-Connect from the Web Interface:
-In the web interface, select the other port from the virtual pair (e.g., COM17) and click "Open Port". You should now see the data sent by the virtual device.
+```sh
+sudo cp webserialmonitor.service /etc/systemd/system/webserialmonitor.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now webserialmonitor.service
+sudo systemctl status webserialmonitor.service
+journalctl -u webserialmonitor.service -f
+```
 
-📜 License
-This project is licensed under the MIT License. You are free to use, modify, and distribute the code.
+The provided entry point runs Werkzeug with `allow_unsafe_werkzeug=True`. The application has no built-in authentication or authorization and uses HTTP by default. Do not expose it directly to the public internet; restrict access to a trusted network or use an authenticated, HTTPS reverse proxy with Socket.IO/WebSocket support.
+
+## Development
+
+```sh
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
+```
+
+`pytest.ini` selects `tests/` and enables automatic asyncio test handling. Tests cover configuration, HTTP routes, serial handlers, serial management, and utilities.
+
+| Path | Purpose |
+| --- | --- |
+| `run.py`, `config.py` | Server entry point and listener configuration |
+| `app/__init__.py` | Flask factory, page route, and `/api/list_ports` |
+| `app/extensions.py` | Shared Socket.IO instance and serial connection state |
+| `app/serial/handlers.py` | Connection lifecycle and send events |
+| `app/serial/manager.py` | Async serial transport, receive decoding, and send queues |
+| `app/utils.py` | Serial-port listing and utility helpers |
+| `app/templates/`, `app/static/` | Browser interface, styles, and JavaScript |
+| `tools/` | Text/IMU simulators and the headless client |
+| `tools/example/imu_reader.py` | HipNuc frame parsing and serial-reader example |
+| `tests/` | Automated tests |
+| `webserialmonitor.service` | Linux service template |
