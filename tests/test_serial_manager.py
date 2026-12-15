@@ -103,7 +103,7 @@ class TestDataReceived:
     def test_emits_text_event(self):
         m = SerialMonitor("COM1")
         with patch("app.serial.manager.socketio") as sio:
-            m.data_received(b"hello")
+            m.data_received(b"hello\n")
         calls = self._emitted(sio, "serial_data_recv")
         assert len(calls) == 1
         assert calls[0].args[1]["data"] == "hello"
@@ -119,8 +119,21 @@ class TestDataReceived:
         m = SerialMonitor("COM1")
         with patch("app.serial.manager.socketio") as sio:
             m.data_received(b"line1\r\nline2")
+            calls = self._emitted(sio, "serial_data_recv")
+            assert [c.args[1]["data"] for c in calls] == ["line1"]
+            m.data_received(b"\r\n")
         calls = self._emitted(sio, "serial_data_recv")
-        assert calls[0].args[1]["data"] == "line1\nline2"
+        assert [c.args[1]["data"] for c in calls] == ["line1", "line2"]
+
+    def test_text_spans_chunks_and_split_crlf(self):
+        m = SerialMonitor("COM1")
+        with patch("app.serial.manager.socketio") as sio:
+            m.data_received(b"hel")
+            assert not self._emitted(sio, "serial_data_recv")
+            m.data_received(b"lo\r")
+            m.data_received(b"\nnext\n")
+        calls = self._emitted(sio, "serial_data_recv")
+        assert [c.args[1]["data"] for c in calls] == ["hello", "next"]
 
     def test_no_text_emit_when_normalized_result_is_empty(self):
         m = SerialMonitor("COM1")
